@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in · OpenFlight Cloud{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="card">
+    <h1>OpenFlight Cloud</h1>
+    <p class="muted">Self-hosted session cloud for your launch monitors.</p>
+    {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+    <form method="post" action="{{ url_for('webui.do_login') }}">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autofocus autocomplete="current-password">
+      <div style="margin-top:14px"><button class="primary" type="submit">Sign in</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

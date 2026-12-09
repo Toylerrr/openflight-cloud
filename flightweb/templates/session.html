@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Session · OpenFlight Cloud{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Session <code>{{ sess['id'] }}</code></h1>
+  <table class="keyview">
+    <tr><th>Device</th><td>{{ sess['device_name'] }}</td></tr>
+    <tr><th>Started</th><td>{{ sess['started_at'] or '—' }}</td></tr>
+    <tr><th>Uploaded</th><td class="muted">{{ sess['created_at'][:19].replace('T', ' ') }}</td></tr>
+    <tr><th>Shots</th><td>{{ sess['shot_count'] }}</td></tr>
+    <tr><th>Mode</th><td>{% if sess['raw'] %}<span class="pill raw">raw</span>{% else %}<span class="pill ok">filtered</span>{% endif %}</td></tr>
+    <tr><th>Blob</th><td><code>{{ sess['blob_path'] }}</code> · {{ '%.1f'|format(sess['stored_size'] / 1024) }} KB gz · <a href="{{ url_for('webui.session_download', session_id=sess['id']) }}">download</a></td></tr>
+  </table>
+  <form method="post" action="{{ url_for('webui.session_delete', session_id=sess['id']) }}"
+        onsubmit="return confirm('Delete this session permanently — blob, captures, shots and stats? This cannot be undone.')">
+    <button class="danger" type="submit">Delete session…</button>
+  </form>
+</div>
+
+{% if has_analytics %}
+<div class="stats">
+  {% for t in tiles %}
+  <div class="stat">
+    <div class="n">{{ t.value }}</div>
+    <div class="l">{{ t.label }} avg</div>
+    <div class="range">{{ t.range }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if club_card %}
+<div class="card">
+  <h2>By club</h2>
+  <p class="muted">Per-club averages in this session — how far and how fast each went.</p>
+  <table class="responsive">
+    <thead><tr><th>Club</th><th>Shots</th><th>Carry</th><th>Total</th><th>Ball speed</th><th>Club speed</th><th>Smash</th><th>Spin</th></tr></thead>
+    <tbody>
+      {% for r in club_card %}
+      <tr>
+        <td><span class="clubchip" style="background: var(--viz-club-{{ r.slot }})"></span>{{ r.club }}</td>
+        <td>{{ r.n }}</td>
+        <td>
+          {% if r['carry_yd'] is not none %}
+            <b>{{ r['carry_yd'].avg }}</b>{% if r['carry_yd'].sd %} <span class="muted">{{ r['carry_yd'].sd }}</span>{% endif %}
+            <div class="muted" style="font-size:12px">{{ r['carry_yd'].rng }}</div>
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ r['total_yd'].avg if r['total_yd'] is not none else '—' }}</td>
+        <td>{{ r['ball_speed_mph'].avg if r['ball_speed_mph'] is not none else '—' }}{% if r['ball_speed_mph'] is not none and r['ball_speed_mph'].sd %} <span class="muted">{{ r['ball_speed_mph'].sd }}</span>{% endif %}</td>
+        <td>{{ r['club_speed_mph'].avg if r['club_speed_mph'] is not none else '—' }}{% if r['club_speed_mph'] is not none and r['club_speed_mph'].sd %} <span class="muted">{{ r['club_speed_mph'].sd }}</span>{% endif %}</td>
+        <td>{{ r['smash'].avg if r['smash'] is not none else '—' }}</td>
+        <td>{{ r['spin_rate_rpm'].avg if r['spin_rate_rpm'] is not none else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="viz-grid wide-left">
+  <div class="viz-card">
+    <h2>Shot map</h2>
+    <p class="viz-sub">Landing spread against the target line — offline = carry × tan(azimuth). Rings every 50 yd, crosshair marks the session average.</p>
+    <div id="shot-map"></div>
+  </div>
+  <div>
+    <div class="viz-card" style="margin-bottom:20px">
+      <h2>Carry per shot</h2>
+      <p class="viz-sub">yd — hover for values</p>
+      <div id="chart-carry_yd"></div>
+    </div>
+    <div class="viz-card">
+      <h2>Ball speed per shot</h2>
+      <p class="viz-sub">mph — hover for values</p>
+      <div id="chart-ball_speed_mph"></div>
+    </div>
+  </div>
+</div>
+
+{% if extra_charts %}
+<div class="viz-grid">
+  {% for c in extra_charts %}
+  <div class="viz-card">
+    <h2>{{ c.label }} per shot</h2>
+    <p class="viz-sub">{% if c.unit %}{{ c.unit }}{% else %}— hover for values{% endif %}</p>
+    <div id="chart-{{ c.key }}"></div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+
+{% if shots %}
+<div class="card" style="margin-top:20px">
+  <h2>Shot data</h2>
+  {% set metric_cols = columns | reject('equalto', 'shot_number') | list %}
+  <table class="responsive">
+    <thead>
+      <tr>{% for c in metric_cols %}<th>{{ column_labels.get(c, c) }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for shot in shots %}
+      <tr>
+        {% for c in metric_cols %}
+          <td>{{ shot[c] if shot[c] is defined else '—' }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:12.5px; margin-bottom:0">Showing recognized metrics — every raw field is preserved in the session blob (<a href="{{ url_for('webui.session_download', session_id=sess['id']) }}">download</a>).</p>
+</div>
+{% endif %}
+
+{% if captures %}
+<div class="card">
+  <h2>Raw captures (IWR6843)</h2>
+  <table class="responsive">
+    <thead><tr><th>Shot</th><th>Kind</th><th>Size</th><th>Filename</th><th>Matched</th><th></th></tr></thead>
+    <tbody>
+      {% for c in captures %}
+      <tr>
+        <td>{{ c['shot_number'] }}</td>
+        <td>{{ c['kind'] }}</td>
+        <td class="muted">{{ '%.0f'|format(c['byte_size'] / 1024) }} KB</td>
+        <td><code>{{ c['file_name'] or '—' }}</code></td>
+        <td>{% if c['shot_matched'] %}<span class="pill ok">yes</span>{% else %}<span class="pill">no</span>{% endif %}</td>
+        <td>
+          <a href="{{ url_for('webui.capture_download', session_id=sess['id'], kind=c['kind'], shot_number=c['shot_number']) }}">download</a>
+          <form class="inline" method="post" action="{{ url_for('webui.capture_delete', session_id=sess['id'], kind=c['kind'], shot_number=c['shot_number']) }}"
+                onsubmit="return confirm('Delete this capture file permanently?')">
+            <button class="danger mini" type="submit">delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if has_analytics %}
+<script type="application/json" id="viz-data">{{ viz_json | safe }}</script>
+<script>
+  (function () {
+    var data = JSON.parse(document.getElementById("viz-data").textContent);
+    if (data.points.length) {
+      VIZ.shotMap(document.getElementById("shot-map"), data.points);
+    } else {
+      document.getElementById("shot-map").innerHTML = "<p class='empty'>No carry distances in this session.</p>";
+    }
+    data.charts.forEach(function (c) {
+      var mount = document.getElementById("chart-" + c.key);
+      if (mount) {
+        var series = c.series.filter(function (s) { return s.values.length > 1; });
+        if (series.length || c.series.length === 1) VIZ.line(mount, c);
+        else mount.innerHTML = "<p class='empty'>Not enough shots for a trend.</p>";
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

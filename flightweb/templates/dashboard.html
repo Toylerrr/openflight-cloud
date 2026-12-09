@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Sessions · OpenFlight Cloud{% endblock %}
+{% block content %}
+<div class="stats">
+  <div class="stat"><div class="n">{{ sessions|length }}</div><div class="l">Sessions stored</div></div>
+  <div class="stat"><div class="n">{{ devices|length }}</div><div class="l">Paired devices</div></div>
+  <div class="stat"><div class="n">{{ sessions | sum(attribute='shot_count') }}</div><div class="l">Shots uploaded</div></div>
+  <div class="stat"><div class="n">{{ raw_opted }}</div><div class="l">Raw-mode sessions</div></div>
+</div>
+
+{% if club_rows %}
+<div class="card">
+  <h1>Club distances</h1>
+  <p class="muted">Average carry across every paired device — the gapping view. Spread shown as ±1σ with min–max.</p>
+  <table class="responsive">
+    <thead><tr><th>Club</th><th>Shots</th><th style="width:24%">Avg carry</th><th>Spread</th><th>Avg total</th><th>Ball speed</th><th>Avg spin</th></tr></thead>
+    <tbody>
+    {% for r in club_rows %}
+      <tr>
+        <td><span class="clubchip" style="background: var(--viz-club-{{ loop.index0 }})"></span><b>{{ r['club'] }}</b></td>
+        <td>{{ r['n'] }}</td>
+        <td>
+          <div class="row" style="gap:10px; align-items:center">
+            <span style="min-width:70px; font-weight:600">{{ '%.1f'|format(r['carry_yd_avg']) }} yd</span>
+            <span class="meter gapbar" style="flex:1"><i style="width: {{ '%.1f'|format(r['pct']) }}%; background: var(--viz-club-{{ loop.index0 }})"></i></span>
+          </div>
+        </td>
+        <td class="muted">±{{ '%.1f'|format(r['carry_yd_stdev']) }} · {{ '%.0f'|format(r['carry_yd_min']) }}–{{ '%.0f'|format(r['carry_yd_max']) }} yd</td>
+        <td>{% if r['total_yd_avg'] is not none %}{{ '%.1f'|format(r['total_yd_avg']) }} yd{% else %}—{% endif %}</td>
+        <td>{% if r['ball_speed_mph_avg'] is not none %}{{ '%.1f'|format(r['ball_speed_mph_avg']) }} mph{% else %}—{% endif %}</td>
+        <td>{% if r['spin_rate_rpm_avg'] is not none %}{{ '%.0f'|format(r['spin_rate_rpm_avg']) }} rpm{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <h1>Sessions</h1>
+  {% if sessions %}
+  <table class="responsive">
+    <thead><tr><th>Session</th><th>Device</th><th>Shots</th><th>Size</th><th>Mode</th><th>Uploaded</th><th></th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+      <tr>
+        <td><a href="{{ url_for('webui.session_detail', session_id=s['id']) }}"><code>{{ s['id'][:8] }}…{{ s['id'][-4:] }}</code></a></td>
+        <td>{{ s['device_name'] }}</td>
+        <td>{{ s['shot_count'] }}</td>
+        <td class="muted">{{ '%.1f'|format(s['stored_size'] / 1024) }} KB</td>
+        <td>{% if s['raw'] %}<span class="pill raw">raw</span>{% else %}<span class="pill ok">filtered</span>{% endif %}</td>
+        <td class="muted">{{ s['created_at'][:19].replace('T', ' ') }}</td>
+        <td><a href="{{ url_for('webui.session_download', session_id=s['id']) }}">blob</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Nothing uploaded yet. Point a Pi's <code>cloud.json</code> <code>endpoint</code> at this server and run <code>openflight-cloud link</code>.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h1>Devices</h1>
+  {% if devices %}
+  <table class="responsive">
+    <thead><tr><th>Name</th><th>Paired</th><th>Last seen</th><th>Client</th><th>Sessions</th><th>Shots</th></tr></thead>
+    <tbody>
+    {% for d in devices %}
+      <tr>
+        <td>{{ d['name'] }}</td>
+        <td class="muted">{{ d['created_at'][:19].replace('T', ' ') }}</td>
+        <td class="muted">{{ d['last_seen_at'][:19].replace('T', ' ') if d['last_seen_at'] else '—' }}</td>
+        <td class="muted">{{ d['client_version'] or '—' }}</td>
+        <td>{{ d['n_sessions'] }}</td>
+        <td>{{ d['n_shots'] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No devices paired yet — <a href="{{ url_for('webui.link') }}">pairing page</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

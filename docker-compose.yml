@@ -1,0 +1,16 @@
+services:
+  openflight-cloud:
+    build: .
+    container_name: openflight-cloud
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Optional: pin the web console password (else a random one is
+      # generated and printed into the container log at first start).
+      - FLIGHTWEB_PASSWORD=${FLIGHTWEB_PASSWORD:-}
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
+      # Set WEB_PASSWORD in a sibling .env file:
+      #   echo FLIGHTWEB_PASSWORD='correct horse battery staple' > .env

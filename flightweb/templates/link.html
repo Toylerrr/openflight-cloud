@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Pairing · OpenFlight Cloud{% endblock %}
+{% block content %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+{% endwith %}
+
+<div class="card">
+  <h1>Pair a device</h1>
+  <p class="muted">
+    On the launch monitor run <code>openflight-cloud link</code>; the code it prints
+    shows up below. Approving lets the device's next poll (<code>/v1/device-link/poll</code>) pair
+    and receive its bearer token — the token itself is shown only to the device.
+  </p>
+
+  {% if pending %}
+  <h2>Pending codes</h2>
+  <table class="responsive">
+    <thead><tr><th>Code</th><th>Device name</th><th>Requested</th><th>Expires</th><th></th></tr></thead>
+    <tbody>
+    {% for req in pending %}
+      <tr>
+        <td><span class="code">{{ req['link_code'] }}</span></td>
+        <td>{{ req['device_name'] }}</td>
+        <td class="muted">{{ req['created_at'][:19].replace('T', ' ') }}</td>
+        <td class="muted">{{ req['expires_at'][:19].replace('T', ' ') }}</td>
+        <td>
+          <form method="post" action="{{ url_for('webui.link') }}" style="display:inline">
+            <input type="hidden" name="link_code" value="{{ req['link_code'] }}">
+            <button class="primary" type="submit">Approve</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No pending link requests. Run <code>openflight-cloud link</code> on the Pi, pointing its config at this server.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Enter a code manually</h2>
+  <form method="post" action="{{ url_for('webui.link') }}">
+    <div class="row">
+      <div style="width:220px">
+        <label for="link_code">Link code (e.g. ABCD-2345)</label>
+        <input id="link_code" name="link_code" maxlength="9" placeholder="ABCD-2345" style="text-transform: uppercase">
+      </div>
+      <button class="primary" type="submit">Approve</button>
+    </div>
+  </form>
+</div>
+
+{% if recent %}
+<div class="card">
+  <h2>Recent link activity</h2>
+  <table class="responsive">
+    <thead><tr><th>Code</th><th>Device</th><th>Status</th><th>Updated</th></tr></thead>
+    <tbody>
+    {% for req in recent %}
+      <tr>
+        <td><span class="code">{{ req['link_code'] }}</span></td>
+        <td>{{ req['device_name'] }}</td>
+        <td><span class="pill">{{ req['status'] }}</span></td>
+        <td class="muted">{{ (req['approved_at'] or req['created_at'])[:19].replace('T',' ') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
